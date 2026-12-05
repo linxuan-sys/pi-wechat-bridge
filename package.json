@@ -1,0 +1,37 @@
+{
+  "name": "pi-wechat-bridge",
+  "version": "1.1.0",
+  "type": "module",
+  "description": "微信机器人 extension for pi — 扫码登录后微信私聊消息自动转发给 pi，pi 回复自动发回微信（fork 自 fyc09/pi-weixin-bridge，原作者 fyc09）",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/linxuan-sys/pi-wechat-bridge.git"
+  },
+  "homepage": "https://github.com/linxuan-sys/pi-wechat-bridge#readme",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "weixin",
+    "wechat",
+    "extension"
+  ],
+  "license": "MIT",
+  "files": [
+    "src"
+  ],
+  "pi": {
+    "extensions": [
+      "./src/weixin.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-ai": "*"
+  },
+  "dependencies": {
+    "qrcode-terminal": "^0.12.0"
+  }
+}
