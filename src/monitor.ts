@@ -3,7 +3,7 @@
  *
  * 工厂函数 createMonitor(state) 返回 startMonitor / stopMonitor
  * 收到消息后: 刷新 replyUserId/replyContextToken, 下载媒体, 立刻发给 pi
- *   - deliverAs: "followUp" 自动处理 idle(开新turn)/busy(排队)
+ *   - deliverAs: "steer" 自动处理 idle(开新turn)/busy(当前轮工具跑完后插入)
  */
 import { getUpdates, getConfig, DEFAULT_BASE_URL } from "./weixin-api.ts";
 import { downloadInboundMedia } from "./media.ts";
@@ -108,7 +108,7 @@ export function createMonitor(state: WeixinState) {
             // 输入框模式下没有任何可投递内容（比如没识别出文字的语音）就静默跳过
             if (state.deliveryMode === "editor" && !messageText.trim()) continue;
 
-            // 刷新回复目标 + 立刻发给 pi (followUp 自动处理 idle/busy)
+            // 刷新回复目标 + 立刻发给 pi (steer 自动处理 idle/busy)
             state.replyUserId = fromUserId;
             state.replyContextToken = msg.context_token;
             // 输入框模式: 填进编辑器, 由用户自己按回车
@@ -123,7 +123,7 @@ export function createMonitor(state: WeixinState) {
             if (!toEditor) {
               state.pi.sendUserMessage(
                 [{ type: "text", text: messageText }],
-                { deliverAs: "followUp" }
+                { deliverAs: "steer" }
               );
             }
           }

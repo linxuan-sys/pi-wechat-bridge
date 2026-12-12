@@ -2,7 +2,7 @@
  * pi-weixinbot - 微信机器人 extension for pi
  *
  * 支持扫码登录、消息收发、媒体下载/发送。
- * 消息处理: 收到即发 (followUp 自动排队), turn_end 回复微信。
+ * 消息处理: 收到即发 (steer 插话), turn_end 回复微信。
  *
  * 参考: https://github.com/Tencent/openclaw-weixin
  */
