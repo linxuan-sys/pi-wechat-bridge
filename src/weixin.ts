@@ -30,7 +30,26 @@ export default function (pi: ExtensionAPI) {
     performLogin,
     performLogout,
     updateStatus,
+    loadConfig,
+    saveConfig,
   } = createConnection(state, { startMonitor, stopMonitor });
+
+  // 对话 / 输入框两个模式共用的启动逻辑: 设模式 -> 落盘 -> 未连接则连上
+  async function startWithMode(mode: "auto" | "editor", ctx: any) {
+    state.deliveryMode = mode;
+    await saveConfig({ deliveryMode: mode });
+    if (!state.isConnected) {
+      if (!(await performConnect(ctx, mode))) return;
+    } else {
+      await updateStatus(ctx);
+    }
+    await ctx.ui.notify(
+      mode === "editor"
+        ? "已连接 · 输入框模式，微信消息会填进输入框"
+        : "已连接 · 对话模式，微信消息直接发给 pi",
+      "info"
+    );
+  }
 
   // ============================================================================
   // 注册工具
@@ -45,7 +64,7 @@ export default function (pi: ExtensionAPI) {
     }),
     async execute(_toolCallId, params, _signal, _onUpdate, _ctx) {
       if (!state.toolsEnabled) {
-        return { content: [{ type: "text", text: "未连接微信, 请先 /weixin-connect" }], details: {}, isError: true };
+        return { content: [{ type: "text", text: "未连接微信, 请先 /weixin-chat 或 /weixin-input" }], details: {}, isError: true };
       }
       try {
         if (!state.replyUserId) {
@@ -89,12 +108,14 @@ export default function (pi: ExtensionAPI) {
     },
   });
 
-  pi.registerCommand("weixin-connect", {
-    description: "连接微信消息轮询（需已登录）",
-    handler: async (_args, ctx) => {
-      if (state.isConnected) { await ctx.ui.notify("已连接", "info"); return; }
-      await performConnect(ctx);
-    },
+  pi.registerCommand("weixin-chat", {
+    description: "连接微信，收到的消息直接发给 pi",
+    handler: async (_args, ctx) => { await startWithMode("auto", ctx); },
+  });
+
+  pi.registerCommand("weixin-input", {
+    description: "连接微信，收到的消息填进输入框，按回车才发给 pi",
+    handler: async (_args, ctx) => { await startWithMode("editor", ctx); },
   });
 
   pi.registerCommand("weixin-disconnect", {
@@ -171,7 +192,8 @@ export default function (pi: ExtensionAPI) {
     } catch {}
   }
 
-  pi.on("turn_start", () => {
+  pi.on("turn_start", (_event, ctx) => {
+    state.lastCtx = ctx;
     reportTyping(TypingStatus.TYPING);
   });
 
@@ -215,6 +237,8 @@ export default function (pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event, ctx) => {
     state.lastCtx = ctx;
+    const cfg = await loadConfig();
+    if (cfg.deliveryMode) state.deliveryMode = cfg.deliveryMode;
     await updateStatus(ctx);
   });
 

@@ -10,6 +10,22 @@ import { downloadInboundMedia } from "./media.ts";
 import { extractTextBody } from "./utils.ts";
 import type { WeixinState } from "./state.ts";
 
+/**
+ * 把文本追加进 pi 输入框, 返回是否成功
+ * ctx 只在会话替换后失效, session_start / turn_start 会刷新
+ */
+function pushToEditor(state: WeixinState, text: string): boolean {
+  const ctx = state.lastCtx;
+  const ui = ctx?.ui;
+  // 无 UI（print 模式）时 setEditorText 是空操作, 会丢消息, 退回自动发送
+  if (!ui?.setEditorText || ctx.hasUI === false) return false;
+  // 接在已有内容后面, 中间只加一个空格, 不换行不加符号
+  const current = ui.getEditorText?.() ?? "";
+  const sep = current && !/\s$/.test(current) ? " " : "";
+  ui.setEditorText(current + sep + text);
+  return true;
+}
+
 const MEDIA_LABELS: Record<number, string> = { 2: "图片", 4: "文件", 5: "视频" };
 const MEDIA_FALLBACK: Record<number, string> = {
   2: "\n[收到图片消息]",
@@ -64,7 +80,7 @@ export function createMonitor(state: WeixinState) {
             const fromUserId = msg.from_user_id ?? "";
             if (!fromUserId) continue;
 
-            const textBody = extractTextBody(msg.item_list);
+            const textBody = extractTextBody(msg.item_list, state.deliveryMode === "editor");
             if (!textBody && (!msg.item_list || msg.item_list.length === 0)) continue;
 
             // 构建消息文本
@@ -89,9 +105,14 @@ export function createMonitor(state: WeixinState) {
               }
             }
 
+            // 输入框模式下没有任何可投递内容（比如没识别出文字的语音）就静默跳过
+            if (state.deliveryMode === "editor" && !messageText.trim()) continue;
+
             // 刷新回复目标 + 立刻发给 pi (followUp 自动处理 idle/busy)
             state.replyUserId = fromUserId;
             state.replyContextToken = msg.context_token;
+            // 输入框模式: 填进编辑器, 由用户自己按回车
+            const toEditor = state.deliveryMode === "editor" && pushToEditor(state, messageText);
             // 刷新 typing_ticket：不 await，网络慢也不会阻塞下面的消息投递
             getConfig({
               baseUrl: state.currentAccount!.baseUrl ?? DEFAULT_BASE_URL,
@@ -99,10 +120,12 @@ export function createMonitor(state: WeixinState) {
               ilinkUserId: fromUserId,
               contextToken: msg.context_token,
             }).then(cfg => { state.typingTicket = cfg.typing_ticket ?? null; }).catch(() => {});
-            state.pi.sendUserMessage(
-              [{ type: "text", text: messageText }],
-              { deliverAs: "followUp" }
-            );
+            if (!toEditor) {
+              state.pi.sendUserMessage(
+                [{ type: "text", text: messageText }],
+                { deliverAs: "followUp" }
+              );
+            }
           }
         }
         // ret 非 0（非 -14 的业务错误）也要算失败，否则 100ms 空转

@@ -25,8 +25,9 @@ export function getConfigPath(): string {
 
 /**
  * 从消息中提取文本内容
+ * plainVoice: 输入框模式用, 语音只给转写文字, 不包 [语音] 也不给占位
  */
-export function extractTextBody(itemList?: WeixinMessage["item_list"]): string {
+export function extractTextBody(itemList?: WeixinMessage["item_list"], plainVoice = false): string {
   if (!itemList?.length) return "";
 
   for (const item of itemList) {
@@ -48,7 +49,11 @@ export function extractTextBody(itemList?: WeixinMessage["item_list"]): string {
     }
 
     // 语音转文字（无转写时给占位，不下载 .silk）
-    if (item.type === 3) return item.voice_item?.text ? `[语音]\n${item.voice_item.text}` : "[收到语音消息]";
+    if (item.type === 3) {
+      const voiceText = item.voice_item?.text;
+      if (plainVoice) return voiceText ?? "";
+      return voiceText ? `[语音]\n${voiceText}` : "[收到语音消息]";
+    }
   }
 
   return "";

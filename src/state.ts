@@ -12,6 +12,8 @@ export interface WeixinState {
   isConnected: boolean;
   loginInProgress: boolean;
   toolsEnabled: boolean;
+  // 投递方式: auto=直接发给 pi 开 turn, editor=填进输入框等用户按回车
+  deliveryMode: "auto" | "editor";
   // 1v1: 只有一个用户; context_token 可复用, 每条入站消息刷新
   replyUserId: string | null;
   replyContextToken: string | undefined;
@@ -28,6 +30,7 @@ export function createWeixinState(pi: ExtensionAPI, sessionId: string): WeixinSt
     isConnected: false,
     loginInProgress: false,
     toolsEnabled: false,
+    deliveryMode: "auto",
     replyUserId: null,
     replyContextToken: undefined,
     typingTicket: null,

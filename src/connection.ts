@@ -26,7 +26,9 @@ export function createConnection(
 ) {
   // ── 配置 ──
 
-  async function loadConfig(): Promise<{ lastAccountId?: string }> {
+  type Config = { lastAccountId?: string; deliveryMode?: "auto" | "editor" };
+
+  async function loadConfig(): Promise<Config> {
     try {
       const data = await readFile(getConfigPath(), "utf8");
       return JSON.parse(data);
@@ -35,7 +37,9 @@ export function createConnection(
     }
   }
 
-  async function saveConfig(cfg: { lastAccountId?: string }) {
+  // 合并写入, 避免只写一个字段时把其他配置冲掉
+  async function saveConfig(patch: Config) {
+    const cfg = { ...(await loadConfig()), ...patch };
     await mkdir(dirname(getConfigPath()), { recursive: true });
     await writeFile(getConfigPath(), JSON.stringify(cfg, null, "\t") + "\n");
   }
@@ -55,7 +59,7 @@ export function createConnection(
     if (state.loginInProgress) {
       status += " 登录中...";
     } else if (state.isConnected && state.currentAccount) {
-      status += " 已连接";
+      status += state.deliveryMode === "editor" ? " 已连接 · 输入框" : " 已连接 · 对话";
     } else {
       status += " 已断开";
     }
@@ -70,10 +74,12 @@ export function createConnection(
 
   // ── 连接/断开 ──
 
-  async function performConnect(ctx?: any): Promise<boolean> {
+  async function performConnect(ctx?: any, mode?: "auto" | "editor"): Promise<boolean> {
+    if (mode) state.deliveryMode = mode;
     // 尝试从缓存恢复账户
     if (!state.currentAccount?.token) {
       const cfg = await loadConfig();
+      if (!mode && cfg.deliveryMode) state.deliveryMode = cfg.deliveryMode;
       if (cfg.lastAccountId) {
         const saved = getLoggedInAccounts().find(a => a.accountId === cfg.lastAccountId);
         if (saved?.token) {
