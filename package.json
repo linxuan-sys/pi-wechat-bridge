@@ -1,6 +1,6 @@
 {
   "name": "pi-wechat-bridge",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "type": "module",
   "description": "微信机器人openclaw 连接pi — 扫码登录后微信私聊消息自动转发给 pi，支持对话模式和输入框模式 pi 回复自动发回微信",
   "repository": {
