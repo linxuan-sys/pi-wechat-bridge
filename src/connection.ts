@@ -70,6 +70,8 @@ export function createConnection(
     }
     if (lockStatus.locked) {
       status += " ";
+    } else {
+      status += " ";
     }
 
     ctx.ui.setStatus("weixinbot", status);
