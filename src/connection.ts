@@ -66,7 +66,7 @@ export function createConnection(
 
     const lockStatus = await checkLockStatus();
     if (lockStatus.locked && !lockStatus.ownedByMe) {
-      status += "·被占用";
+      status += "  ·  被占用";
     }
     if (lockStatus.locked) {
       status += " ";
