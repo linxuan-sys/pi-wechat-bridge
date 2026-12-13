@@ -65,8 +65,11 @@ export function createConnection(
     }
 
     const lockStatus = await checkLockStatus();
+    if (lockStatus.locked && !lockStatus.ownedByMe) {
+      status += "·被占用";
+    }
     if (lockStatus.locked) {
-      status += lockStatus.ownedByMe ? "  " : "  被占用";
+      status += " ";
     }
 
     ctx.ui.setStatus("weixinbot", status);
