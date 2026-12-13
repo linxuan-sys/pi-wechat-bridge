@@ -101,10 +101,11 @@ export default function (pi: ExtensionAPI) {
     description: "强制释放微信 session 锁",
     handler: async (_args, ctx) => {
       const ls = await checkLockStatus();
-      if (!ls.locked) { await ctx.ui.notify("当前没有锁", "info"); return; }
-      if (ls.ownedByMe) { await releaseLock(state.SESSION_ID); await ctx.ui.notify("已释放锁", "info"); return; }
+      if (!ls.locked) { await ctx.ui.notify("当前没有锁", "info"); await updateStatus(ctx); return; }
+      if (ls.ownedByMe) { await releaseLock(state.SESSION_ID); await ctx.ui.notify("已释放锁", "info"); await updateStatus(ctx); return; }
       const ok = await forceReleaseLock();
       await ctx.ui.notify(ok ? "已强制释放锁" : "释放锁失败", ok ? "info" : "error");
+      await updateStatus(ctx);
     },
   });
 
