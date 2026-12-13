@@ -74,7 +74,7 @@ export function createConnection(
 
   // ── 连接/断开 ──
 
-  async function performConnect(ctx?: any, mode?: "auto" | "editor"): Promise<boolean> {
+  async function performConnect(ctx?: any, mode?: "auto" | "editor", silent = false): Promise<boolean> {
     if (mode) state.deliveryMode = mode;
     // 尝试从缓存恢复账户
     if (!state.currentAccount?.token) {
@@ -88,21 +88,21 @@ export function createConnection(
       }
     }
     if (!state.currentAccount?.token) {
-      if (ctx?.hasUI) await ctx.ui.notify("未登录, 请先 /weixin-login 扫码", "error");
+      if (ctx?.hasUI && !silent) await ctx.ui.notify("未登录, 请先 /weixin-login 扫码", "error");
       return false;
     }
     if (state.isConnected) return true;
 
     const lockResult = await acquireLock(state.SESSION_ID, state.currentAccount.accountId);
     if (!lockResult.success) {
-      if (ctx?.hasUI) await ctx.ui.notify(`[weixinbot] ${lockResult.message}`, "error");
+      if (ctx?.hasUI && !silent) await ctx.ui.notify(`[weixinbot] ${lockResult.message}`, "error");
       await updateStatus(ctx);
       return false;
     }
     state.isConnected = true;
     deps.startMonitor();
     state.toolsEnabled = true;
-    if (ctx?.hasUI) await ctx.ui.notify("微信已连接", "info");
+    if (ctx?.hasUI && !silent) await ctx.ui.notify("微信已连接", "info");
     await updateStatus(ctx);
     return true;
   }

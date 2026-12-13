@@ -240,6 +240,8 @@ export default function (pi: ExtensionAPI) {
     const cfg = await loadConfig();
     if (cfg.deliveryMode) state.deliveryMode = cfg.deliveryMode;
     await updateStatus(ctx);
+    // 已登录且没有别的实例持锁时自动接管，沿用上次模式，静默不打扰
+    if (!state.isConnected && cfg.lastAccountId) await performConnect(ctx, undefined, true);
   });
 
   pi.on("session_shutdown", async (_event, _ctx) => {
