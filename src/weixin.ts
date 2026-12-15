@@ -18,6 +18,7 @@ import { createMessaging } from "./messaging.ts";
 import { createMonitor } from "./monitor.ts";
 import { createConnection, checkLockStatus, forceReleaseLock, releaseLock } from "./connection.ts";
 import { getLoggedInAccounts } from "./weixin-auth.ts";
+import { loadSettings, getSettingsPath } from "./settings.ts";
 
 export default function (pi: ExtensionAPI) {
   // ── 初始化状态 + 模块 ──
@@ -32,6 +33,7 @@ export default function (pi: ExtensionAPI) {
     updateStatus,
     loadConfig,
     saveConfig,
+    restoreSavedAccount,
   } = createConnection(state, { startMonitor, stopMonitor });
 
   // 对话 / 输入框两个模式共用的启动逻辑: 设模式 -> 落盘 -> 未连接则连上
@@ -170,6 +172,9 @@ export default function (pi: ExtensionAPI) {
       } else {
         status += `独占锁:  未锁定`;
       }
+      const settings = await loadSettings();
+      status += `\n设置文件: ${getSettingsPath()}`;
+      status += `\n微信接收: ${settings.wechatReceive ? "YES" : "NO"} | 启动模式: ${settings.startupMode}`;
       await ctx.ui.notify(status, "info");
       await updateStatus(ctx);
     },
@@ -213,6 +218,9 @@ export default function (pi: ExtensionAPI) {
     const reason = msg.stopReason;
     if (reason === "toolUse") return; // 等最终回复
 
+    // 设置为 NO 时只入站不出站, 自动回复不发回微信 (/weixin-send 和工具仍可主动发)
+    if (!(await loadSettings()).wechatReceive) return;
+
     let replyText = "";
     for (const c of msg.content) {
       if (c.type === "text") replyText += c.text;
@@ -240,9 +248,18 @@ export default function (pi: ExtensionAPI) {
     state.lastCtx = ctx;
     const cfg = await loadConfig();
     if (cfg.deliveryMode) state.deliveryMode = cfg.deliveryMode;
+    const { startupMode } = await loadSettings();
+    if (startupMode === "no") {
+      // 启动不连接, 只恢复账号供状态栏显示, 等 /weixin-chat 或 /weixin-input
+      restoreSavedAccount(cfg);
+    } else if (!state.isConnected && cfg.lastAccountId) {
+      // auto 沿用 config.json 里上次的投递方式, chat/input 显式指定; 静默不打扰
+      const mode = startupMode === "chat" ? "auto" : startupMode === "input" ? "editor" : undefined;
+      const ok = await performConnect(ctx, mode, true);
+      // 显式指定的启动模式也记为上次模式, 供以后切回 auto 时沿用
+      if (ok && mode && cfg.deliveryMode !== mode) await saveConfig({ deliveryMode: mode });
+    }
     await updateStatus(ctx);
-    // 已登录且没有别的实例持锁时自动接管，沿用上次模式，静默不打扰
-    if (!state.isConnected && cfg.lastAccountId) await performConnect(ctx, undefined, true);
   });
 
   pi.on("session_shutdown", async (_event, _ctx) => {

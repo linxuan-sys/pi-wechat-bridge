@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **启动自动接管**：已登录且没有别的实例持锁时，pi 启动就静默连接，沿用上次模式
+- **启动行为可设置**：由 `~/.pi/agent/wechat-settings.json` 决定启动时连不连、用哪种投递方式，以及 pi 的回复要不要发回微信
 - **两个投递模式**：消息可以直接触发 pi 处理（对话模式），也可以只填进 pi 的输入框、由你补完再按回车（输入框模式）
 - **入站全类型**：文字、引用消息、语音转写、图片、文件、视频都会转成文本投给 pi，媒体附件下载到本地并把路径写进消息
 - **出站全类型**：文本、图片、文件、视频都能发回微信，按扩展名自动判断类型
@@ -23,6 +23,36 @@ pi install npm:pi-wechat-bridge
 本地开发时可以直接把扩展目录写进 `~/.pi/agent/settings.json` 的 `extensions` 数组，pi 会读该目录 `package.json` 里的 `pi.extensions` 字段。
 
 依赖只有 `qrcode-terminal`（终端里画登录二维码）。
+
+## 设置
+
+设置是一个独立文件：`~/.pi/agent/wechat-settings.json`，和运行时数据目录 `~/.pi/agent/weixin/` 分开。插件**只读取、不自动创建**，需要自己新建：
+
+```json
+{
+  "wechatReceive": "YES",
+  "startupMode": "no"
+}
+```
+
+| 字段 | 取值 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `wechatReceive` | `YES` / `NO` | `YES` | 微信是否收到 pi 的消息。`NO` 时本轮自动回复不发回微信，变成微信 → pi 单向；`/weixin-send` 和 `weixin_send_file` 仍可主动发 |
+| `startupMode` | `auto` / `chat` / `input` / `no` | `no` | pi 启动时的连接方式 |
+
+`startupMode` 四个模式：
+
+| 值 | 行为 |
+| --- | --- |
+| `auto` | 启动自动连接，投递方式沿用 `config.json` 里上次用的（对话或输入框；`chat`/`input` 启动连上后也会记为上次模式） |
+| `chat` | 启动自动连接，对话模式，微信消息直接发给 pi |
+| `input` | 启动自动连接，输入框模式，微信消息填进 pi 输入框 |
+| `no` | 启动不连接，需要执行 `/weixin-chat` 或 `/weixin-input` |
+
+- 文件不存在、内容为空、字段缺失或值不认识时按默认值跑：`wechatReceive=YES`、`startupMode=no`，也就是每次进来都要手动连接
+- 取值不区分大小写、忽略首尾空格；`wechatReceive` 只认 `YES` / `NO`，`startupMode` 只认 `auto` / `chat` / `input` / `no`
+- `wechatReceive` 每条回复实时读取，改完立即生效；`startupMode` 在会话启动时读取，改完要重启 pi 或 `/reload-plugins`
+- 当前生效的值用 `/weixin-status` 查看
 
 ## 使用
 
@@ -47,7 +77,7 @@ pi install npm:pi-wechat-bridge
 
 模式会写进 `config.json`，下次启动沿用。已经连接时再执行另一个命令只是切模式，不会重连、不会释放锁。
 
-> 已登录的账号在 pi 启动时会自动接管连接，沿用上次的模式，不弹通知；只要没有别的 pi 实例持锁就直接连上。所以正常情况重启 pi 不需要再执行这两个命令，只有在需要换模式或者上次断开了才要。
+> 启动时连不连由设置的 `startupMode` 决定：`auto` 沿用上次模式、`chat`/`input` 指定模式，这三种在已登录且没有别的 pi 实例持锁时静默连上，不弹通知；`no`（默认）则不连接，要自己执行这两个命令。
 
 ### 3. 对话模式
 
@@ -81,7 +111,7 @@ pi install npm:pi-wechat-bridge
 | `/weixin-input` | 连接并切到输入框模式，消息填进输入框 |
 | `/weixin-disconnect` | 断开轮询并释放锁，但不登出 |
 | `/weixin-logout` | 退出当前微信登录，删除本地凭据 |
-| `/weixin-status` | 查看已登录账户、连接状态、独占锁归属 |
+| `/weixin-status` | 查看已登录账户、连接状态、独占锁归属、当前设置 |
 | `/weixin-send <文本>` | 主动给微信用户发一条文本 |
 | `/weixin-force-unlock` | 强制释放被其他 session 占住的锁 |
 
@@ -131,6 +161,8 @@ session.lock     独占锁文件
 
 `deliveryMode` 取值 `auto`（对话模式）或 `editor`（输入框模式），由 `/weixin-chat` 和 `/weixin-input` 写入。
 
+用户设置不在这个目录，是独立的 `~/.pi/agent/wechat-settings.json`，见[设置](#设置)。
+
 入站媒体下载在 `/tmp/weixin-inbound/`，文件名沿用微信侧的 `file_name`。
 
 ## 独占锁
@@ -159,6 +191,7 @@ src/
   state.ts         模块间共享的运行时状态
   types.ts         微信协议类型定义
   utils.ts         纯工具函数：client id、文本提取
+  settings.ts      用户设置读取：~/.pi/agent/wechat-settings.json
 ```
 
 ## 工作原理
@@ -177,7 +210,7 @@ pi 本轮结束 ──turn_end──▶ 把 assistant 文本发回微信
 ## 常见问题
 
 **重启 pi 后没反应**
-正常情况下已登录的账号会自动接管。如果状态栏显示「被占用」，说明另一个 pi 实例持着锁，关掉它或执行 `/weixin-force-unlock`；如果显示「已断开」，执行 `/weixin-chat` 或 `/weixin-input`。
+先看设置的 `startupMode`：默认是 `no`，启动不连接，执行 `/weixin-chat` 或 `/weixin-input` 即可；想启动自动连上就改成 `auto`、`chat` 或 `input`。如果状态栏显示「被占用」，说明另一个 pi 实例持着锁，关掉它或执行 `/weixin-force-unlock`。
 
 **提示「微信 Session 已过期」**
 凭据失效了，执行 `/weixin-login` 重新扫码。

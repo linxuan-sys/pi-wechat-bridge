@@ -28,6 +28,16 @@ export function createConnection(
 
   type Config = { lastAccountId?: string; deliveryMode?: "auto" | "editor" };
 
+  // 从 config.json 的 lastAccountId 恢复已登录账号, 返回是否恢复成功
+  function restoreSavedAccount(cfg: Config): boolean {
+    const saved = cfg.lastAccountId
+      ? getLoggedInAccounts().find(a => a.accountId === cfg.lastAccountId)
+      : undefined;
+    if (!saved?.token) return false;
+    state.currentAccount = saved;
+    return true;
+  }
+
   async function loadConfig(): Promise<Config> {
     try {
       const data = await readFile(getConfigPath(), "utf8");
@@ -85,12 +95,7 @@ export function createConnection(
     if (!state.currentAccount?.token) {
       const cfg = await loadConfig();
       if (!mode && cfg.deliveryMode) state.deliveryMode = cfg.deliveryMode;
-      if (cfg.lastAccountId) {
-        const saved = getLoggedInAccounts().find(a => a.accountId === cfg.lastAccountId);
-        if (saved?.token) {
-          state.currentAccount = saved;
-        }
-      }
+      restoreSavedAccount(cfg);
     }
     if (!state.currentAccount?.token) {
       if (ctx?.hasUI && !silent) await ctx.ui.notify("未登录, 请先 /weixin-login 扫码", "error");
@@ -126,13 +131,7 @@ export function createConnection(
     try {
       // 先尝试从缓存恢复
       const config = await loadConfig();
-      if (config.lastAccountId) {
-        const saved = getLoggedInAccounts().find(a => a.accountId === config.lastAccountId);
-        if (saved?.token) {
-          state.currentAccount = saved;
-          return await performConnect(ctx);
-        }
-      }
+      if (restoreSavedAccount(config)) return await performConnect(ctx);
 
       // 走二维码登录
       state.loginInProgress = true;
@@ -190,6 +189,7 @@ export function createConnection(
   return {
     loadConfig,
     saveConfig,
+    restoreSavedAccount,
     updateStatus,
     performConnect,
     performDisconnect,
